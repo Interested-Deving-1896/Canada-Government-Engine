@@ -28,12 +28,22 @@ jobs:
     name: Validate CGE manifest and safety tests
     runs-on: ubuntu-latest
     steps:
-      - name: Check out pull-request head
-        uses: actions/checkout@v4
-        with:
-          # Use the head repository and branch name; a commit SHA is not a branch ref.
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+      # GitHub's checkout action currently initializes a SHA-1 Git client.
+      # This repository is SHA-256 object-format, so fetch via GitHub's source
+      # archive endpoint rather than the Git transport.
+      - name: Download pull-request source archive
+        env:
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          SOURCE_REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          archive_url="https://codeload.github.com/${SOURCE_REPOSITORY}/tar.gz/${SOURCE_REF}"
+          curl --fail --location --retry 3 --silent --show-error \
+            --output "$RUNNER_TEMP/cge-source.tar.gz" "$archive_url"
+          mkdir -p "$GITHUB_WORKSPACE"
+          tar -xzf "$RUNNER_TEMP/cge-source.tar.gz" \
+            --strip-components=1 --no-same-owner --no-same-permissions \
+            -C "$GITHUB_WORKSPACE"
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
